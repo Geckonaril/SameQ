@@ -4,7 +4,24 @@ SameQ, 2–5 PDF sınav dosyasını karşılaştırarak **aynı sorunun birden f
 
 Sonuçlarda her eşleşme için iki dosya adı, sayfa ve soru numaraları, benzerlik skoru, soru kökü ve şık skorları ile iki soru yan yana (farklar vurgulanmış hâlde) gösterilir.
 
-## Gereksinimler
+## Kullanıcılar için: tek dosya (Windows)
+
+Terminal veya kurulum gerektirmeyen `SameQ.exe` her derlemede GitHub Actions tarafından üretilir:
+
+- **Son derleme:** depoda *Actions → Windows paketi (SameQ.exe)* altındaki son başarılı çalışmanın **SameQ-windows** çıktısını indirin.
+- **Sürüm:** `v0.1.0` gibi bir etiket gönderildiğinde exe, *Releases* sayfasına otomatik eklenir.
+
+Dağıtılacak kişiler için adım adım anlatım: [Kullanım kılavuzu](docs/kullanim-kilavuzu.md).
+
+Yerelde kendiniz derlemek isterseniz (Windows, PowerShell):
+
+```powershell
+cd frontend; npm ci; npm run build; cd ..\backend
+pip install -r packaging/requirements-build.txt
+pyinstaller --noconfirm --clean packaging/sameq.spec   # çıktı: backend\dist\SameQ.exe
+```
+
+## Gereksinimler (geliştirme)
 
 - Python 3.11+
 - Node.js 20.19+ (ön yüz için)
@@ -77,6 +94,7 @@ Yüklenen PDF'ler diske yazılmaz, yalnızca analiz süresince bellekte tutulur.
 
 - [Mimari ve benzerlik motoru](docs/mimari.md)
 - [Bilinen sınırlamalar ve sonraki adımlar](docs/sinirlamalar.md)
+- [Kullanım kılavuzu (SameQ.exe)](docs/kullanim-kilavuzu.md)
 
 ## Gizlilik notu
 
