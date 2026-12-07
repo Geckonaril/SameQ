@@ -19,9 +19,11 @@ from __future__ import annotations
 
 import re
 from collections import Counter, defaultdict
+from collections.abc import Callable
 
 import pymupdf
 
+from app.extraction import ocr
 from app.models import ExtractedDocument, Line, PageInfo
 
 _PAGE_NUMBER_RE = re.compile(r"^\s*(sayfa\s*)?\d{1,3}(\s*/\s*\d{1,3})?\s*$", re.IGNORECASE)
@@ -34,9 +36,15 @@ _MARGIN_RATIO = 0.10
 _GAP_FACTOR = 1.5  # bu kadar yazı boyu kadar boşluk "ayrı hücre" sayılır
 
 
-def _raw_lines(page: pymupdf.Page) -> tuple[list[tuple[Line, list[Line]]], int]:
-    """Yatay satırları ve her satırın span parçalarını döndürür."""
-    raw = page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT & ~pymupdf.TEXT_PRESERVE_IMAGES)
+def _raw_lines(page: pymupdf.Page, textpage: pymupdf.TextPage | None = None) -> tuple[list[tuple[Line, list[Line]]], int]:
+    """Yatay satırları ve her satırın span parçalarını döndürür.
+
+    `textpage` verilirse (OCR sonucu) metin onun üzerinden okunur.
+    """
+    if textpage is not None:
+        raw = page.get_text("dict", textpage=textpage)
+    else:
+        raw = page.get_text("dict", flags=pymupdf.TEXTFLAGS_TEXT & ~pymupdf.TEXT_PRESERVE_IMAGES)
     out: list[tuple[Line, list[Line]]] = []
     rotated = 0
     pno = page.number + 1
@@ -216,15 +224,39 @@ def _repeated_keys(pages: list[list[Line]], heights: list[float]) -> set[str]:
     return {k for k, c in counts.items() if c >= (long_threshold if len(k) >= 40 else 2)}
 
 
-def extract_document(file_id: str, file_name: str, data: bytes) -> ExtractedDocument:
+PageCallback = Callable[[int, int, bool], None]  # (sayfa no, toplam sayfa, OCR yapılıyor mu)
+
+
+def extract_document(
+    file_id: str,
+    file_name: str,
+    data: bytes,
+    on_page: PageCallback | None = None,
+    use_ocr: bool = True,
+) -> ExtractedDocument:
+    """PDF'ten satırları çıkarır. Metinsiz (taranmış) sayfalar mümkünse OCR ile okunur."""
     with pymupdf.open(stream=data, filetype="pdf") as doc:
+        ocr_pages: set[int] = set()
+        unreadable: set[int] = set()
         raw_pages: list[list[tuple[Line, list[Line]]]] = []
         widths: list[float] = []
         heights: list[float] = []
         images: list[list[tuple]] = []
         rotated_total = 0
         for page in doc:
-            lines, rotated = _raw_lines(page)
+            textpage = None
+            if ocr.needs_ocr(page):
+                if use_ocr and ocr.ocr_available():
+                    if on_page:
+                        on_page(page.number + 1, doc.page_count, True)
+                    textpage = ocr.ocr_textpage(page)
+                if textpage is None:
+                    unreadable.add(page.number + 1)
+                else:
+                    ocr_pages.add(page.number + 1)
+            elif on_page:
+                on_page(page.number + 1, doc.page_count, False)
+            lines, rotated = _raw_lines(page, textpage)
             rotated_total += rotated
             raw_pages.append(lines)
             widths.append(page.rect.width)
@@ -256,7 +288,17 @@ def extract_document(file_id: str, file_name: str, data: bytes) -> ExtractedDocu
             keep.append((ln, ps))
         ordered, two_col = _order_page(keep, w)
         all_lines.extend(ordered)
-        infos.append(PageInfo(number=idx + 1, has_text=bool(lines), two_column=two_col, image_boxes=images[idx]))
+        has_text = bool(lines) and (idx + 1) not in unreadable
+        infos.append(
+            PageInfo(
+                number=idx + 1,
+                has_text=has_text,
+                two_column=two_col,
+                image_boxes=images[idx],
+                ocr=(idx + 1) in ocr_pages,
+                scanned=(idx + 1) in ocr_pages or (idx + 1) in unreadable,
+            )
+        )
 
     return ExtractedDocument(
         file_id=file_id,

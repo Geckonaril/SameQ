@@ -4,12 +4,17 @@ SameQ, 2–5 PDF sınav dosyasını karşılaştırarak **aynı sorunun birden f
 
 Sonuçlarda her eşleşme için iki dosya adı, sayfa ve soru numaraları, benzerlik skoru, soru kökü ve şık skorları ile iki soru yan yana (farklar vurgulanmış hâlde) gösterilir.
 
-## Kullanıcılar için: tek dosya (Windows)
+## Kullanıcılar için: Windows ve Mac paketleri
 
-Terminal veya kurulum gerektirmeyen `SameQ.exe` her derlemede GitHub Actions tarafından üretilir:
+Terminal veya kurulum gerektirmeyen paketler her derlemede GitHub Actions tarafından üretilir:
 
-- **Son derleme:** depoda *Actions → Windows paketi (SameQ.exe)* altındaki son başarılı çalışmanın **SameQ-windows** çıktısını indirin.
-- **Sürüm:** `v0.1.0` gibi bir etiket gönderildiğinde exe, *Releases* sayfasına otomatik eklenir.
+| Sistem | İş akışı | Çıktı |
+| --- | --- | --- |
+| Windows | *Windows paketi (SameQ.exe)* | **SameQ-windows** (`SameQ.exe`) |
+| Mac (M1 ve sonrası) | *macOS paketi (SameQ.app)* | **SameQ-mac-apple-silicon.zip** |
+| Mac (Intel) | *macOS paketi (SameQ.app)* | **SameQ-mac-intel.zip** |
+
+`v0.1.0` gibi bir etiket gönderildiğinde tüm paketler *Releases* sayfasına otomatik eklenir. Paketler OCR dil verisini içinde taşır; ayrıca Tesseract kurmak gerekmez.
 
 Dağıtılacak kişiler için adım adım anlatım: [Kullanım kılavuzu](docs/kullanim-kilavuzu.md).
 
@@ -18,8 +23,11 @@ Yerelde kendiniz derlemek isterseniz (Windows, PowerShell):
 ```powershell
 cd frontend; npm ci; npm run build; cd ..\backend
 pip install -r packaging/requirements-build.txt
+python packaging/tessdata_indir.py                     # OCR dil verisi (tur.traineddata)
 pyinstaller --noconfirm --clean packaging/sameq.spec   # çıktı: backend\dist\SameQ.exe
 ```
+
+Mac'te aynı komutlar `backend/dist/SameQ.app` üretir.
 
 ## Gereksinimler (geliştirme)
 
@@ -86,7 +94,7 @@ python -m evaluation.evaluate # etiketli sentetik setle precision / recall / F1
 | Dosya sayısı | 2–5 PDF |
 | Dosya boyutu | en fazla 30 MB |
 | Sayfa sayısı | en fazla 100 |
-| PDF türü | metni seçilebilir PDF'ler (OCR yok) |
+| PDF türü | metni seçilebilir PDF'ler; metni olmayan (taranmış) sayfalar Türkçe OCR ile okunur |
 
 Yüklenen PDF'ler diske yazılmaz, yalnızca analiz süresince bellekte tutulur. Analiz sonuçları bellekte en fazla 1 saat kalır; "Yeni analiz" ile hemen silinir. Hiçbir dosya harici bir servise gönderilmez.
 
@@ -94,7 +102,7 @@ Yüklenen PDF'ler diske yazılmaz, yalnızca analiz süresince bellekte tutulur.
 
 - [Mimari ve benzerlik motoru](docs/mimari.md)
 - [Bilinen sınırlamalar ve sonraki adımlar](docs/sinirlamalar.md)
-- [Kullanım kılavuzu (SameQ.exe)](docs/kullanim-kilavuzu.md)
+- [Kullanım kılavuzu (Windows ve Mac)](docs/kullanim-kilavuzu.md)
 
 ## Gizlilik notu
 

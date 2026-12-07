@@ -23,3 +23,6 @@ samples/
 backend/build/
 backend/dist/
 frontend/*.tsbuildinfo
+
+# OCR dil verisi (packaging/tessdata_indir.py ile indirilir)
+backend/tessdata/

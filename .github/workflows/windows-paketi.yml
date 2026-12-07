@@ -49,6 +49,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r packaging/requirements-build.txt pytest httpx
 
+      - name: OCR dil verisi
+        working-directory: backend
+        run: python packaging/tessdata_indir.py
+
       - name: Testler
         working-directory: backend
         run: python -m pytest -q
@@ -76,4 +80,9 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "${{ github.ref_name }}" backend/dist/SameQ.exe --title "SameQ ${{ github.ref_name }}" --notes "Windows için tek dosya. Kullanım kılavuzu: docs/kullanim-kilavuzu.md"
+          # macOS derlemesi sürümü önce oluşturmuş olabilir.
+          gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" *> $null
+          if ($LASTEXITCODE -ne 0) {
+            gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" --title "SameQ ${{ github.ref_name }}" --notes "Kullanım kılavuzu: docs/kullanim-kilavuzu.md"
+          }
+          gh release upload "${{ github.ref_name }}" backend/dist/SameQ.exe --repo "${{ github.repository }}" --clobber

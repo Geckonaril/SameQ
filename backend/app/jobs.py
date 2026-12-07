@@ -19,6 +19,7 @@ from app.reporting.analysis import AnalysisResult, InputFile, run_analysis
 STAGE_LABELS = {
     "queued": "Sırada",
     "extracting": "PDF metinleri çıkarılıyor",
+    "ocr": "Taranmış sayfalar okunuyor (OCR)",
     "parsing": "Sorular ayrıştırılıyor",
     "comparing": "Sorular karşılaştırılıyor",
     "done": "Tamamlandı",
@@ -33,6 +34,7 @@ class Job:
     status: str = "queued"  # queued | running | done | failed
     stage: str = "queued"
     progress: float = 0.0
+    detail: str = ""  # aşamaya dair ayrıntı (ör. OCR yapılan sayfa)
     error: str | None = None
     result: AnalysisResult | None = None
     created_at: float = field(default_factory=time.time)
@@ -66,10 +68,11 @@ class JobStore:
     def _run(self, job: Job, inputs: list[InputFile]) -> None:
         job.status = "running"
         job.started_at = time.time()
-        weights = {"extracting": (0.0, 0.3), "parsing": (0.0, 0.3), "comparing": (0.3, 0.7), "done": (1.0, 0.0)}
+        weights = {"extracting": (0.0, 0.3), "ocr": (0.0, 0.3), "parsing": (0.0, 0.3), "comparing": (0.3, 0.7), "done": (1.0, 0.0)}
 
-        def progress(stage: str, frac: float) -> None:
+        def progress(stage: str, frac: float, detail: str = "") -> None:
             job.stage = stage
+            job.detail = detail
             base, span = weights.get(stage, (0.0, 0.0))
             job.progress = round(min(1.0, base + span * frac), 3)
 

@@ -43,7 +43,8 @@ export function ProgressView({ initial, onDone, onCancel }: Props) {
     };
   }, [initial.id, onDone]);
 
-  const currentIndex = STAGES.findIndex((s) => s.key === analysis.stage);
+  const stageKey = analysis.stage === "ocr" ? "extracting" : analysis.stage;
+  const currentIndex = STAGES.findIndex((s) => s.key === stageKey);
   const pct = Math.round(analysis.progress * 100);
 
   return (
@@ -54,7 +55,7 @@ export function ProgressView({ initial, onDone, onCancel }: Props) {
             <h1 className="text-lg font-semibold">Analiz sürüyor</h1>
             <span className="text-sm tabular-nums text-ink-2">%{pct}</span>
           </div>
-          <p className="mt-1 text-sm text-ink-2">{analysis.files.length} dosya işleniyor. Bu işlem genellikle birkaç saniye sürer.</p>
+          <p className="mt-1 text-sm text-ink-2">{analysis.files.length} dosya işleniyor. Bu işlem genellikle birkaç saniye sürer; taranmış sayfalar varsa sayfa başına birkaç saniye daha eklenir.</p>
           <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Analiz ilerlemesi">
             <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${Math.max(4, pct)}%` }} />
           </div>
@@ -73,7 +74,12 @@ export function ProgressView({ initial, onDone, onCancel }: Props) {
                 >
                   {state === "done" ? <CheckIcon className="h-3 w-3" /> : i + 1}
                 </span>
-                <span className={state === "pending" ? "text-ink-3" : "font-medium text-ink"}>{s.label}</span>
+                <span className={state === "pending" ? "text-ink-3" : "font-medium text-ink"}>
+                  {s.label}
+                  {state === "active" && analysis.stage_detail && (
+                    <span className="mt-0.5 block text-xs font-normal text-ink-2">{analysis.stage_detail}</span>
+                  )}
+                </span>
               </li>
             );
           })}

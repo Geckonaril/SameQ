@@ -100,6 +100,7 @@ def _serialize(job: Job) -> dict:
         "status": job.status,
         "stage": job.stage,
         "stage_label": STAGE_LABELS.get(job.stage, job.stage),
+        "stage_detail": job.detail,
         "progress": job.progress,
         "error": job.error,
         "files": [dict(f) for f in job.files],
@@ -109,8 +110,10 @@ def _serialize(job: Job) -> dict:
     if r is None:
         return out
     counts = {p.document.file_id: len(p.questions) for p in r.documents}
+    ocr_counts = {p.document.file_id: sum(1 for pg in p.document.pages if pg.ocr) for p in r.documents}
     for f in out["files"]:
         f["question_count"] = counts.get(f["id"])
+        f["ocr_pages"] = ocr_counts.get(f["id"], 0)
     out["result"] = {
         "matches": [
             {

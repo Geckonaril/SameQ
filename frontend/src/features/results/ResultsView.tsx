@@ -107,7 +107,14 @@ export function ResultsView({ analysis, onNew }: Props) {
                       <span className="mr-2 text-xs font-medium text-ink-3">D{i + 1}</span>
                       {f.name}
                     </td>
-                    <td className="px-5 py-2.5 text-right tabular-nums">{f.pages}</td>
+                    <td className="px-5 py-2.5 text-right tabular-nums">
+                      {f.pages}
+                      {(f.ocr_pages ?? 0) > 0 && (
+                        <span className="block text-[11px] text-ink-3" title="Taranmış sayfalar OCR ile okundu">
+                          ({f.ocr_pages} OCR)
+                        </span>
+                      )}
+                    </td>
                     <td className={`px-5 py-2.5 text-right tabular-nums ${f.question_count === 0 ? "font-medium text-danger" : ""}`}>{f.question_count ?? "—"}</td>
                   </tr>
                 ))}

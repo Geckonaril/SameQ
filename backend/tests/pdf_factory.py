@@ -47,3 +47,17 @@ def make_two_column_pdf(pages: list[tuple[list[tuple[int, str]], list[tuple[int,
     data = doc.tobytes()
     doc.close()
     return data
+
+
+def make_scanned_pdf(pdf: bytes, dpi: int = 200) -> bytes:
+    """Metinli bir PDF'in taranmış kopyası: her sayfa yalnızca gri tonlu bir görseldir."""
+    src = pymupdf.open(stream=pdf, filetype="pdf")
+    out = pymupdf.open()
+    for page in src:
+        pix = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY)
+        new = out.new_page(width=page.rect.width, height=page.rect.height)
+        new.insert_image(new.rect, pixmap=pix)
+    data = out.tobytes(deflate=True)
+    src.close()
+    out.close()
+    return data

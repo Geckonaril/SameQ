@@ -18,7 +18,7 @@ from app.similarity.scorer import REPORT_THRESHOLD, MatchScore, level_for, prepa
 # Ön eleme: kök metinleri bu kadar uzak olan çiftler ayrıntılı skorlanmaz.
 PREFILTER_THRESHOLD = 0.5
 
-ProgressFn = Callable[[str, float], None]
+ProgressFn = Callable[..., None]  # (aşama, oran[, ayrıntı])
 
 
 @dataclass
@@ -49,12 +49,17 @@ class AnalysisResult:
 
 
 def run_analysis(files: list[InputFile], progress: ProgressFn | None = None) -> AnalysisResult:
-    report = progress or (lambda stage, frac: None)
+    report = progress or (lambda stage, frac, detail="": None)
 
     parsed: list[ParsedDocument] = []
     for i, f in enumerate(files):
         report("extracting", i / len(files))
-        doc = extract_document(f.file_id, f.file_name, f.data)
+
+        def on_page(page: int, total: int, is_ocr: bool, i: int = i, name: str = f.file_name) -> None:
+            detail = f"{name}: taranmış sayfa {page}/{total} OCR ile okunuyor" if is_ocr else ""
+            report("ocr" if is_ocr else "extracting", (i + page / max(total, 1)) / len(files), detail)
+
+        doc = extract_document(f.file_id, f.file_name, f.data, on_page=on_page)
         report("parsing", i / len(files))
         parsed.append(parse_document(doc))
 
@@ -68,14 +73,25 @@ def run_analysis(files: list[InputFile], progress: ProgressFn | None = None) -> 
         qa, qb = prepared[fa], prepared[fb]
         pair_matches = 0
         if qa and qb:
-            sims = process.cdist(
-                [q.stem_norm for q in qa],
-                [q.stem_norm for q in qb],
-                scorer=Levenshtein.normalized_similarity,
-                score_cutoff=PREFILTER_THRESHOLD,
-                workers=1,
-            )
-            for i, j in zip(*sims.nonzero()):
+            # Ön eleme: yalnızca soru kökleri yeterince benzeyen çiftler ayrıntılı puanlanır.
+            # (process.cdist numpy gerektirir; numpy'nin güncel Mac paketleri eski macOS'ta
+            # çalışmadığı için satır satır process.extract kullanılır.)
+            choices = [q.stem_norm for q in qb]
+            candidates = [
+                (i, j)
+                for i, q in enumerate(qa)
+                for j in sorted(
+                    idx
+                    for _, _, idx in process.extract(
+                        q.stem_norm,
+                        choices,
+                        scorer=Levenshtein.normalized_similarity,
+                        score_cutoff=PREFILTER_THRESHOLD,
+                        limit=None,
+                    )
+                )
+            ]
+            for i, j in candidates:
                 ms = score_pair(qa[i], qb[j])
                 if ms.total >= REPORT_THRESHOLD:
                     matches.append(

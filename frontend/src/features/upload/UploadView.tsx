@@ -214,7 +214,7 @@ export function UploadView({ onStarted }: Props) {
                 ["Dosya sayısı", `${limits.min_files}–${limits.max_files} PDF`],
                 ["Dosya boyutu", `en fazla ${limits.max_file_mb} MB`],
                 ["Sayfa sayısı", `en fazla ${limits.max_pages}`],
-                ["PDF türü", "metni seçilebilir"],
+                ["PDF türü", "metinli veya taranmış (OCR)"],
               ].map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-4 py-2">
                   <dt className="text-ink-3">{k}</dt>

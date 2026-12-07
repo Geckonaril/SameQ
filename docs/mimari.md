@@ -10,6 +10,7 @@ frontend/  React + TypeScript + Vite + Tailwind CSS
 backend/   Python + FastAPI + PyMuPDF + rapidfuzz + Pydantic
   app/pdf/validation.py          İçerikten PDF doğrulama, boyut/sayfa sınırları, güvenli dosya adı
   app/extraction/extractor.py    Satır çıkarma, konuma göre sıralama, tekrar eden başlık/altlık temizliği
+  app/extraction/ocr.py          Taranmış sayfalar için Türkçe OCR (PyMuPDF içindeki Tesseract)
   app/parsing/question_parser.py Soru sınırları, numaralar, soru kökü ve şıklar, ayrıştırma uyarıları
   app/normalization/normalize.py Karşılaştırma için normalizasyon (sayılar korunur)
   app/similarity/scorer.py       Bileşen skorları, sayısal fark kontrolü, seviye eşikleri
@@ -32,7 +33,7 @@ backend/   Python + FastAPI + PyMuPDF + rapidfuzz + Pydantic
 
 ## İşlem hattı
 
-1. **Çıkarım:** PyMuPDF ile satırlar ve konumları alınır. PDF içerik akışındaki sıra görsel sırayla aynı olmayabildiğinden (örnek dosyalarda şıklar soru metinlerinden sonra yazılmıştı) satırlar sayfada yukarıdan aşağıya sıralanır. Kenar boşluğunda tekrar eden başlık/altlık ve sayfa numaraları atılır.
+1. **Çıkarım:** PyMuPDF ile satırlar ve konumları alınır. PDF içerik akışındaki sıra görsel sırayla aynı olmayabildiğinden (örnek dosyalarda şıklar soru metinlerinden sonra yazılmıştı) satırlar sayfada yukarıdan aşağıya sıralanır. Kenar boşluğunda tekrar eden başlık/altlık ve sayfa numaraları atılır. Seçilebilir metni olmayan, görsel içeren sayfalar PyMuPDF'in içindeki Tesseract motoruyla Türkçe OCR'dan geçirilir (dil verisi `tessdata/tur.traineddata`, `packaging/tessdata_indir.py` ile indirilir); OCR sonucu aynı satır/sütun işleminden geçer ve bu sayfalardaki sorular `ocr` olarak işaretlenir.
 2. **Ayrıştırma:** Sol kenardaki `1.`, `1)`, `1-`, `Soru 1` satırları soru başlangıcıdır. Şıklar `A)`, `A.`, `(A)`, `a)` biçimlerinde, A'dan başlayarak sırayla aranır; aynı satırdaki birden fazla şık bölünür. Sayfaya bölünmüş sorular birleştirilir. Ayrıştırılamayan metin sessizce atılmaz, uyarı olarak raporlanır.
 3. **Normalizasyon:** Unicode NFKC, görünmez karakter temizliği, satır sonu tirelerinin birleştirilmesi, boşlukların teke indirilmesi, tırnak/tire biçimlerinin eşitlenmesi, madde imlerinin atılması, boşluk doldurma çizgilerinin (`----`, `___`) tek simgeye indirilmesi, Türkçe uyumlu küçük harf. **Sayılar, operatörler ve birimler korunur.** Orijinal metin ayrıca saklanır ve arayüzde o gösterilir.
 4. **Ön eleme:** Her dosya çiftinde soru kökleri `rapidfuzz.process.cdist` ile karşılaştırılır; %50 altındaki çiftler ayrıntılı skorlanmaz.

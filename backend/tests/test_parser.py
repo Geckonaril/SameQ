@@ -66,7 +66,7 @@ def test_open_ended_question_has_no_options():
 
 def test_empty_page_is_reported():
     result = parse(make_pdf([question_lines("1.", "Soru?", OPTS), []]))
-    assert any("seçilebilir metin bulunamadı" in i.message and i.page == 2 for i in result.issues)
+    assert any("okunabilir yatay metin bulunamadı" in i.message and i.page == 2 for i in result.issues)
 
 
 def test_document_without_questions_is_reported():
@@ -147,3 +147,16 @@ def test_two_column_pages_are_read_column_by_column():
     everything = " ".join(q.stem + " " + " ".join(o.text for o in q.options) for q in result.questions)
     assert "2025-TYT" not in everything and "telif" not in everything and "Diğer sayfaya" not in everything
     assert not [i for i in result.issues if i.severity == "warning"]
+
+
+def test_booklet_rules_section_is_not_questions():
+    rules = [
+        (0, "SINAVDA UYULACAK KURALLAR"),
+        (0, "1. Sınav salonuna cep telefonu ile girmek yasaktır."),
+        (0, "2. Sınav süresi 135 dakikadır."),
+        (0, "TÜRKÇE TESTİ"),
+    ]
+    result = parse(make_pdf([rules + question_lines("1.", "Asıl soru hangisidir?", OPTS)]))
+    assert [q.number for q in result.questions] == [1]
+    assert result.questions[0].stem.startswith("Asıl soru")
+    assert any("açıklamaları soru olarak sayılmadı" in i.message for i in result.issues)

@@ -1,0 +1,102 @@
+name: macOS paketi (SameQ.app)
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - runner: macos-latest       # Apple Silicon (M1 ve sonrası)
+            name: SameQ-mac-apple-silicon
+          - runner: macos-15-intel     # Intel işlemcili Mac'ler
+            name: SameQ-mac-intel
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
+    steps:
+      # Depo SHA-256 nesne biçimini kullanıyor; actions/checkout bunu desteklemediği
+      # için kod doğrudan git ile alınıyor.
+      - name: Kodu al
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git fetch --quiet --depth 1 origin "${{ github.sha }}"
+          git checkout --quiet FETCH_HEAD
+          git log -1 --oneline
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Arayüzü derle
+        working-directory: frontend
+        run: |
+          npm ci
+          npm run build
+
+      - name: Python bağımlılıkları
+        working-directory: backend
+        run: |
+          python -m pip install --upgrade pip
+          # Yalnızca hazır paket (wheel) kullan: Intel Mac için wheel'i olmayan yeni
+          # sürümlerde (ör. PyMuPDF 2.x) pip kaynak kodu indirip dakikalarca oyalanıyordu;
+          # böylece Intel'de wheel'i olan en yeni sürüm seçilir.
+          # Pillow yalnızca derlemede simgeyi .icns'e çevirmek için gerekir.
+          pip install --only-binary=:all: -r packaging/requirements-build.txt pillow pytest httpx
+          python -c "import pymupdf; print('PyMuPDF', pymupdf.VersionBind)"
+
+      - name: OCR dil verisi
+        working-directory: backend
+        run: python packaging/tessdata_indir.py
+
+      - name: Testler
+        working-directory: backend
+        run: python -m pytest -q
+
+      - name: SameQ.app oluştur
+        working-directory: backend
+        run: pyinstaller --noconfirm --clean packaging/sameq.spec
+
+      - name: Uygulamayı doğrula (sunucu + arayüz + OCR)
+        working-directory: backend
+        run: |
+          codesign --verify --deep --strict dist/SameQ.app
+          dist/SameQ.app/Contents/MacOS/SameQ --selftest || { cat ~/Library/Logs/SameQ/sameq.log; exit 1; }
+          file dist/SameQ.app/Contents/MacOS/SameQ
+
+      - name: Zip'le
+        working-directory: backend
+        run: |
+          # ditto, .app içindeki bağlantıları ve izinleri korur.
+          ditto -c -k --sequesterRsrc --keepParent dist/SameQ.app "${{ matrix.name }}.zip"
+          du -h "${{ matrix.name }}.zip"
+
+      - uses: actions/upload-artifact@v7
+        with:
+          path: backend/${{ matrix.name }}.zip
+          archive: false
+          retention-days: 30
+
+      - name: Sürüme ekle (v* etiketi)
+        if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "${{ github.ref_name }}" --repo "${{ github.repository }}" >/dev/null 2>&1 \
+            || gh release create "${{ github.ref_name }}" --repo "${{ github.repository }}" --title "SameQ ${{ github.ref_name }}" --notes "Kullanım kılavuzu: docs/kullanim-kilavuzu.md"
+          gh release upload "${{ github.ref_name }}" "backend/${{ matrix.name }}.zip" --repo "${{ github.repository }}" --clobber
