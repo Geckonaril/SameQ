@@ -10,7 +10,11 @@
   --color-ink-3: #6f7780;
   --color-line: #dfe2e6;
   --color-line-strong: #c5cad0;
-  --color-canvas: #f6f7f8;
+  --color-canvas: #eef1f4;
+  --color-subtle: #f7f8fa;
+  --color-chrome: #0c2730;
+  --color-chrome-2: #163a45;
+  --color-chrome-text: #c9d6da;
   --color-surface: #ffffff;
 
   --color-accent: #0f4c5c;
@@ -25,6 +29,8 @@
   --color-warn-soft: #fbf3e2;
 
   --color-diff: #fde7b0;
+
+  --shadow-card: 0 1px 2px rgba(16, 24, 40, 0.06), 0 1px 3px rgba(16, 24, 40, 0.04);
 }
 
 html {
