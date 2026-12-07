@@ -1,5 +1,7 @@
 import { useEffect, useState } from "react";
 import { Button } from "../../components/Button";
+import { Card } from "../../components/Card";
+import { CheckIcon, FileIcon } from "../../components/Icons";
 import { getAnalysis, type Analysis } from "../../services/api";
 
 const STAGES = [
@@ -42,65 +44,62 @@ export function ProgressView({ initial, onDone, onCancel }: Props) {
   }, [initial.id, onDone]);
 
   const currentIndex = STAGES.findIndex((s) => s.key === analysis.stage);
+  const pct = Math.round(analysis.progress * 100);
 
   return (
-    <div className="mx-auto max-w-xl px-4 py-14 sm:px-6">
-      <h1 className="text-xl font-semibold">Analiz sürüyor</h1>
-      <p className="mt-1 text-sm text-ink-2">{analysis.files.length} dosya işleniyor. Bu işlem genellikle birkaç saniye sürer.</p>
-
-      <div
-        className="mt-6 h-1.5 overflow-hidden rounded-full bg-line"
-        role="progressbar"
-        aria-valuemin={0}
-        aria-valuemax={100}
-        aria-valuenow={Math.round(analysis.progress * 100)}
-        aria-label="Analiz ilerlemesi"
-      >
-        <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${Math.max(4, analysis.progress * 100)}%` }} />
-      </div>
-
-      <ol className="mt-6 space-y-3" aria-live="polite">
-        {STAGES.map((s, i) => {
-          const state = currentIndex > i || analysis.status === "done" ? "done" : currentIndex === i ? "active" : "pending";
-          return (
-            <li key={s.key} className="flex items-center gap-3 text-sm">
-              <span
-                aria-hidden
-                className={`flex h-5 w-5 items-center justify-center rounded-full border text-[11px] ${
-                  state === "done"
-                    ? "border-accent bg-accent text-white"
-                    : state === "active"
-                      ? "border-accent text-accent"
-                      : "border-line-strong text-ink-3"
-                }`}
-              >
-                {state === "done" ? "✓" : i + 1}
-              </span>
-              <span className={state === "pending" ? "text-ink-3" : "text-ink"}>{s.label}</span>
-            </li>
-          );
-        })}
-      </ol>
-
-      <ul className="mt-8 divide-y divide-line rounded-md border border-line bg-surface text-sm">
-        {analysis.files.map((f) => (
-          <li key={f.id} className="flex justify-between gap-4 px-4 py-2">
-            <span className="truncate">{f.name}</span>
-            <span className="shrink-0 text-ink-3">{f.pages} sayfa</span>
-          </li>
-        ))}
-      </ul>
-
-      {error && (
-        <div className="mt-6 rounded-md border border-danger/30 bg-danger-soft px-4 py-3 text-sm text-danger" role="alert">
-          {error}
-          <div className="mt-3">
-            <Button variant="secondary" onClick={onCancel}>
-              Yeni analiz
-            </Button>
+    <div className="mx-auto max-w-xl px-4 py-12 sm:px-6">
+      <Card label="Analiz durumu">
+        <div className="px-6 pt-6">
+          <div className="flex items-baseline justify-between">
+            <h1 className="text-lg font-semibold">Analiz sürüyor</h1>
+            <span className="text-sm tabular-nums text-ink-2">%{pct}</span>
+          </div>
+          <p className="mt-1 text-sm text-ink-2">{analysis.files.length} dosya işleniyor. Bu işlem genellikle birkaç saniye sürer.</p>
+          <div className="mt-4 h-1.5 overflow-hidden rounded-full bg-line" role="progressbar" aria-valuemin={0} aria-valuemax={100} aria-valuenow={pct} aria-label="Analiz ilerlemesi">
+            <div className="h-full bg-accent transition-[width] duration-300" style={{ width: `${Math.max(4, pct)}%` }} />
           </div>
         </div>
-      )}
+
+        <ol className="space-y-3 px-6 py-5" aria-live="polite">
+          {STAGES.map((s, i) => {
+            const state = currentIndex > i || analysis.status === "done" ? "done" : currentIndex === i ? "active" : "pending";
+            return (
+              <li key={s.key} className="flex items-center gap-3 text-sm">
+                <span
+                  aria-hidden
+                  className={`flex h-5 w-5 items-center justify-center rounded-full text-[11px] font-semibold ${
+                    state === "done" ? "bg-accent text-white" : state === "active" ? "text-accent ring-2 ring-accent" : "text-ink-3 ring-1 ring-line-strong"
+                  }`}
+                >
+                  {state === "done" ? <CheckIcon className="h-3 w-3" /> : i + 1}
+                </span>
+                <span className={state === "pending" ? "text-ink-3" : "font-medium text-ink"}>{s.label}</span>
+              </li>
+            );
+          })}
+        </ol>
+
+        <ul className="divide-y divide-line border-t border-line text-sm">
+          {analysis.files.map((f) => (
+            <li key={f.id} className="flex items-center gap-3 px-6 py-2.5">
+              <FileIcon className="h-4 w-4 shrink-0 text-ink-3" />
+              <span className="min-w-0 flex-1 truncate">{f.name}</span>
+              <span className="shrink-0 text-xs text-ink-3">{f.pages} sayfa</span>
+            </li>
+          ))}
+        </ul>
+
+        {error && (
+          <div className="border-t border-danger/30 bg-danger-soft px-6 py-4 text-sm text-danger" role="alert">
+            {error}
+            <div className="mt-3">
+              <Button variant="secondary" onClick={onCancel}>
+                Yeni analiz
+              </Button>
+            </div>
+          </div>
+        )}
+      </Card>
     </div>
   );
 }
