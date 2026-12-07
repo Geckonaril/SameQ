@@ -25,6 +25,10 @@ def _sha256(path: Path) -> str:
 
 
 def main() -> int:
+    # Windows konsolu (cp1252) Türkçe karakterleri yazamaz.
+    for stream in (sys.stdout, sys.stderr):
+        if hasattr(stream, "reconfigure"):
+            stream.reconfigure(encoding="utf-8", errors="replace")
     if TARGET.is_file() and _sha256(TARGET) == SHA256:
         print(f"Zaten var: {TARGET}")
         return 0
