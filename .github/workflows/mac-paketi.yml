@@ -21,6 +21,7 @@ jobs:
           - runner: macos-15-intel     # Intel işlemcili Mac'ler
             name: SameQ-mac-intel
     runs-on: ${{ matrix.runner }}
+    timeout-minutes: 30
     steps:
       # Depo SHA-256 nesne biçimini kullanıyor; actions/checkout bunu desteklemediği
       # için kod doğrudan git ile alınıyor.
@@ -52,8 +53,12 @@ jobs:
         working-directory: backend
         run: |
           python -m pip install --upgrade pip
+          # Yalnızca hazır paket (wheel) kullan: Intel Mac için wheel'i olmayan yeni
+          # sürümlerde (ör. PyMuPDF 2.x) pip kaynak kodu indirip dakikalarca oyalanıyordu;
+          # böylece Intel'de wheel'i olan en yeni sürüm seçilir.
           # Pillow yalnızca derlemede simgeyi .icns'e çevirmek için gerekir.
-          pip install -r packaging/requirements-build.txt pillow pytest httpx
+          pip install --only-binary=:all: -r packaging/requirements-build.txt pillow pytest httpx
+          python -c "import pymupdf; print('PyMuPDF', pymupdf.VersionBind)"
 
       - name: OCR dil verisi
         working-directory: backend
