@@ -30,6 +30,16 @@ function Source({ q, files, side }: { q: QuestionOut; files: Record<string, File
   );
 }
 
+function ContextBlock({ text }: { text: string }) {
+  if (!text) return null;
+  return (
+    <details className="border-b border-line px-5 py-3 text-sm text-ink-2">
+      <summary className="cursor-pointer text-xs font-medium text-ink-3">Ortak metin (karşılaştırmaya dahil değil)</summary>
+      <p className="mt-2 whitespace-pre-wrap leading-relaxed">{text}</p>
+    </details>
+  );
+}
+
 function StemBlock({ segments }: { segments: Segment[] }) {
   return <p className="whitespace-pre-wrap px-5 py-4 text-[15px] leading-relaxed text-ink">{segments.length ? <DiffText segments={segments} /> : <em className="text-ink-3">Soru kökü bulunamadı</em>}</p>;
 }
@@ -112,10 +122,12 @@ export function MatchDetail({ match, files, onBack, onPrev, onNext, position }: 
       <section className="grid overflow-hidden rounded-lg border border-line bg-surface shadow-[var(--shadow-card)] md:grid-cols-2" aria-label="Soruların yan yana karşılaştırması">
         <div className="md:border-r md:border-line">
           <Source q={qa} files={files} side="A" />
+          <ContextBlock text={qa.context} />
           <StemBlock segments={diff.stem_a} />
         </div>
         <div className="border-t border-line md:border-t-0">
           <Source q={qb} files={files} side="B" />
+          <ContextBlock text={qb.context} />
           <StemBlock segments={diff.stem_b} />
         </div>
       </section>

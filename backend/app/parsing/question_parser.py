@@ -30,6 +30,17 @@ _INLINE_OPTION_RE = re.compile(r"\s(?:\((?P<l1>[A-Ha-h])\)|(?P<l2>[A-Ha-h])\))\s
 
 _X_TOLERANCE = 6.0
 
+# Test başındaki yönerge maddeleri ("1. Bu testte 40 soru vardır.")
+_INSTRUCTION_RE = re.compile(
+    r"^(bu testte|cevaplarınızı|cevap kâğıdı|cevap kağıdı|testte sırasıyla|bu bölümde|sınav süresi)",
+    re.IGNORECASE,
+)
+# Ortak metin başlığı: "37. - 39. soruları aşağıdaki metne göre cevaplayınız."
+_CONTEXT_RE = re.compile(
+    r"^\s*(?P<a>\d{1,3})\s*\.?\s*(?:[-–—]|ve)\s*(?P<b>\d{1,3})\s*\.?\s*soru",
+    re.IGNORECASE,
+)
+
 
 @dataclass
 class _Builder:
@@ -45,8 +56,16 @@ class _Builder:
     y_start: float = 0.0
 
 
+def _is_heading(text: str) -> bool:
+    """Bölüm başlığı: kısa, tamamı büyük harf satır (ör. "SOSYAL BİLİMLER TESTİ")."""
+    t = text.strip()
+    letters = [c for c in t if c.isalpha()]
+    return 4 <= len(letters) and len(t) <= 60 and all(c.isupper() for c in letters) and "TEST" in t.upper()
+
+
 def _match_question(line: Line, left_margin: float) -> tuple[int, str] | None:
-    if line.x0 > left_margin + _X_TOLERANCE:
+    margin = line.col_x0 if line.col_x0 else left_margin
+    if line.x0 > margin + _X_TOLERANCE:
         return None
     m = _QUESTION_RE.match(line.text)
     if not m:
@@ -92,6 +111,36 @@ def _split_inline_options(first_label: str, text: str) -> list[tuple[str, str]]:
     return parts
 
 
+def _add_options(current: _Builder, line: Line) -> bool:
+    """Satırdaki şıkları ekler. Sekmeyle ayrılmış hücreler (yan yana dizilmiş
+    şıklar) herhangi bir sırada olabilir; tek hücrede ise sıradaki harf beklenir."""
+    have = {lbl for lbl, _ in current.options}
+    cells = [c for c in line.text.split("\t") if c.strip()]
+    if len(cells) > 1:
+        parsed = [_match_option(c) for c in cells]
+        if all(parsed) and not any(p[0] in have for p in parsed):
+            for label, rest in parsed:
+                for lbl, txt in _split_inline_options(label, rest):
+                    if lbl not in have:
+                        current.options.append([lbl, txt])
+                        have.add(lbl)
+            current.option_x = line.x0 if current.option_x is None else current.option_x
+            return True
+    opt = _match_option(line.text.replace("\t", " "))
+    if opt is None:
+        return False
+    label, rest = opt
+    expected = next((l for l in LETTERS if l not in have), None)
+    if label != expected:
+        return False
+    for lbl, txt in _split_inline_options(label, rest):
+        if lbl not in have:
+            current.options.append([lbl, txt])
+            have.add(lbl)
+    current.option_x = line.x0 if current.option_x is None else current.option_x
+    return True
+
+
 def _left_margin(lines: list[Line]) -> float:
     if not lines:
         return 0.0
@@ -102,6 +151,13 @@ def _left_margin(lines: list[Line]) -> float:
 
 def _overlaps(y0: float, y1: float, box: tuple[float, float, float, float]) -> bool:
     return box[1] < y1 and box[3] > y0
+
+
+def _context_for(contexts: list[tuple[int, int, str, int]], builder_index: int, number: int) -> str:
+    for a, b, text, start_index in reversed(contexts):
+        if start_index <= builder_index and a <= number <= b:
+            return text
+    return ""
 
 
 def parse_document(doc: ExtractedDocument) -> ParsedDocument:
@@ -122,46 +178,93 @@ def parse_document(doc: ExtractedDocument) -> ParsedDocument:
     current: _Builder | None = None
     preamble: list[Line] = []
     expected_number: int | None = None
+    mode = "question"  # "question" | "instruction" | "context"
+    context_lines: list[str] = []
+    context_range: tuple[int, int] | None = None
+    contexts: list[tuple[int, int, str, int]] = []  # (başlangıç, bitiş, metin, builder indeksi)
+
+    def close_context() -> None:
+        nonlocal context_lines, context_range
+        if context_range is not None:
+            text = re.sub(r"^\s*(cevaplayınız|yanıtlayınız)\.?\s*", "", " ".join(context_lines), flags=re.IGNORECASE)
+            contexts.append((context_range[0], context_range[1], text, len(builders)))
+        context_lines, context_range = [], None
 
     for line in lines:
+        text = line.text.strip()
+
+        if _is_heading(text):
+            # Yeni test bölümü: numaralandırma yeniden başlayabilir
+            if current is not None:
+                current.closed = True
+            close_context()
+            expected_number = None
+            mode = "question"
+            issues.append(ParseIssue(page=line.page, message=f"Bölüm başlığı: {text}", severity="info"))
+            continue
+
+        cm = _CONTEXT_RE.match(text)
+        if cm:
+            close_context()
+            if current is not None:
+                current.closed = True
+            mode = "context"
+            context_range = (int(cm.group("a")), int(cm.group("b")))
+            context_lines = []
+            continue
+
         q = _match_question(line, margin)
         if q is not None:
             number, rest = q
-            plausible = expected_number is None or number == expected_number or (
-                current is not None and (current.options or current.closed) and number > (current.number)
+            if _INSTRUCTION_RE.match(rest):
+                if current is not None:
+                    current.closed = True
+                mode = "instruction"
+                issues.append(ParseIssue(page=line.page, message="Test yönergesi soru olarak sayılmadı.", text=text[:200], severity="info"))
+                continue
+            plausible = (
+                expected_number is None
+                or number == expected_number
+                or number == 1  # yeni test, numaralar baştan başlar
+                or (current is not None and (current.options or current.closed) and 0 < number - current.number <= 3)
             )
             if plausible or current is None:
+                if mode == "context":
+                    close_context()
+                mode = "question"
                 current = _Builder(number=number, page_start=line.page, page_end=line.page, y_start=line.y0)
                 if rest:
                     current.stem_lines.append(rest)
                 builders.append(current)
                 expected_number = number + 1
                 continue
+
+        if mode == "instruction":
+            continue
+        if mode == "context":
+            context_lines.append(text)
+            continue
         if current is None:
             preamble.append(line)
             continue
 
-        current.page_end = line.page
-        opt = _match_option(line.text)
-        if opt is not None:
-            label, rest = opt
-            expected_label = LETTERS[len(current.options)] if len(current.options) < len(LETTERS) else None
-            if label == expected_label and not current.closed:
-                for lbl, txt in _split_inline_options(label, rest):
-                    current.options.append([lbl, txt])
-                current.option_x = line.x0 if current.option_x is None else current.option_x
-                continue
+        if not current.closed and _add_options(current, line):
+            current.page_end = line.page
+            continue
 
         if current.options and not current.closed:
             # Şık devam satırı mı, yoksa şıklardan sonra gelen bağımsız metin mi?
             if current.option_x is not None and line.x0 >= current.option_x - _X_TOLERANCE:
-                current.options[-1][1] += " " + line.text.strip()
+                current.options[-1][1] += " " + text
+                current.page_end = line.page
                 continue
             current.closed = True
         if current.closed:
-            current.trailing.append((line.page, line.text.strip()))
+            current.trailing.append((line.page, text))
             continue
-        current.stem_lines.append(line.text.strip())
+        current.stem_lines.append(text)
+        current.page_end = line.page
+    close_context()
 
     if preamble:
         text = " ".join(l.text.strip() for l in preamble)
@@ -171,7 +274,7 @@ def parse_document(doc: ExtractedDocument) -> ParsedDocument:
                 page=preamble[0].page,
                 message="İlk sorudan önceki metin bir soruya bağlanmadı (başlık veya yönerge olabilir).",
                 text=text[:300],
-                severity="info" if len(text) <= 120 else "warning",
+                severity="info",
             )
         )
 
@@ -179,12 +282,17 @@ def parse_document(doc: ExtractedDocument) -> ParsedDocument:
     seen_numbers: dict[int, int] = {}
     for b in builders:
         warnings: list[str] = []
-        stem = " ".join(s for s in b.stem_lines if s)
+        stem = " ".join(s.replace("\t", " ") for s in b.stem_lines if s)
         if not stem:
             warnings.append("Soru kökü metni bulunamadı.")
-        options = [Option(label=l, text=t.strip()) for l, t in b.options]
+        options = sorted((Option(label=l, text=t.replace("\t", " ").strip()) for l, t in b.options), key=lambda o: o.label)
+        if options and [o.label for o in options] != list(LETTERS[: len(options)]):
+            warnings.append("Şık harfleri eksik veya sırası bozuk.")
         if not options:
             status = "none"
+        elif all(not o.text for o in options):
+            status = "partial"
+            warnings.append("Şıklar metin olarak okunamadı (formül veya görsel olabilir); yalnızca soru kökü karşılaştırılır.")
         elif len(options) < 2 or any(not o.text for o in options):
             status = "partial"
             warnings.append("Şıklar eksik veya boş ayrıştırıldı.")
@@ -217,14 +325,32 @@ def parse_document(doc: ExtractedDocument) -> ParsedDocument:
                 options=options,
                 options_status=status,
                 warnings=warnings,
+                context=_context_for(contexts, builders.index(b), b.number),
             )
         )
+
+    # Cevap anahtarı sayfaları: sayfada çok sayıda "soru" var ve kökleri tek harf
+    short_by_page: dict[int, int] = {}
+    for q in questions:
+        if not q.options and len(q.stem.split()[0] if q.stem.split() else "") <= 1:
+            short_by_page[q.page_start] = short_by_page.get(q.page_start, 0) + 1
+    key_pages = {pg for pg, n in short_by_page.items() if n >= 10}
+    if key_pages:
+        questions = [q for q in questions if q.page_start not in key_pages]
+        issues = [i for i in issues if i.page not in key_pages]
+        for pg in sorted(key_pages):
+            issues.append(ParseIssue(page=pg, message="Cevap anahtarı sayfası analize dahil edilmedi.", severity="info"))
 
     if not questions and any(p.has_text for p in doc.pages):
         issues.append(ParseIssue(page=1, message="Belgede numaralı soru bulunamadı."))
     else:
-        numbers = [q.number for q in questions]
-        if numbers and numbers != list(range(numbers[0], numbers[0] + len(numbers))):
+        # Her test bölümünde numaralar 1'den başlayıp ardışık gitmeli
+        sections: list[list[int]] = []
+        for q in questions:
+            if not sections or (q.number == 1 and sections[-1]):
+                sections.append([])
+            sections[-1].append(q.number)
+        if any(sec != list(range(sec[0], sec[0] + len(sec))) for sec in sections if sec):
             issues.append(
                 ParseIssue(page=1, message="Soru numaraları ardışık değil; bazı sorular ayrıştırılamamış olabilir.")
             )

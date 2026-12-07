@@ -21,6 +21,7 @@ export interface QuestionOut {
   options: OptionOut[];
   options_status: "parsed" | "none" | "partial";
   warnings: string[];
+  context: string;
 }
 
 export interface OptionDiff {

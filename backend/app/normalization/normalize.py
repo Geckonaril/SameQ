@@ -35,6 +35,7 @@ def normalize_text(text: str) -> str:
         return ""
     t = unicodedata.normalize("NFKC", text)
     t = _INVISIBLE_RE.sub("", t)
+    # Kontrol ve özel kullanım (ör. sembol yazı tipindeki madde imi \uf0b7) karakterleri
     t = "".join(ch for ch in t if ch in "\n\t" or unicodedata.category(ch)[0] != "C")
     t = _HYPHEN_BREAK_RE.sub(r"\1\2", t)
     t = t.translate(_QUOTE_MAP)
