@@ -79,6 +79,10 @@ jobs:
           dist/SameQ.app/Contents/MacOS/SameQ --selftest || { cat ~/Library/Logs/SameQ/sameq.log; exit 1; }
           file dist/SameQ.app/Contents/MacOS/SameQ
 
+      - name: En düşük macOS sürümünü denetle
+        working-directory: backend
+        run: python packaging/mac_minos_denetle.py dist/SameQ.app 11
+
       - name: Zip'le
         working-directory: backend
         run: |
