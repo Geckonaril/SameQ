@@ -90,6 +90,7 @@ def _question(q) -> dict:
         "options": [{"label": o.label, "text": o.text} for o in q.options],
         "options_status": q.options_status,
         "warnings": q.warnings,
+        "context": q.context,
     }
 
 

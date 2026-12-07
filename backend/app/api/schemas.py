@@ -27,6 +27,7 @@ class QuestionOut(BaseModel):
     options: list[OptionOut]
     options_status: str
     warnings: list[str]
+    context: str = ""
 
 
 class Segment(BaseModel):

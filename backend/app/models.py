@@ -18,12 +18,16 @@ class Line:
     x1: float
     y1: float
     text: str
+    column: int = 0  # 0: tek sütun / tam genişlik, 1: sol sütun, 2: sağ sütun
+    col_x0: float = 0.0  # satırın bulunduğu sütunun sol kenarı (soru numarası tespiti için)
+    size: float = 0.0  # yazı boyutu
 
 
 @dataclass
 class PageInfo:
     number: int
     has_text: bool
+    two_column: bool = False
     image_boxes: list[tuple[float, float, float, float]] = field(default_factory=list)
 
 
@@ -34,6 +38,8 @@ class ExtractedDocument:
     page_count: int
     lines: list[Line]
     pages: list[PageInfo]
+    removed_repeated: int = 0  # atılan tekrar eden üst/alt bilgi satırı sayısı
+    removed_rotated: int = 0  # atılan döndürülmüş (dikey) metin satırı sayısı
 
 
 @dataclass
@@ -52,6 +58,7 @@ class Question:
     options: list[Option] = field(default_factory=list)
     options_status: str = "none"  # "parsed" | "none" | "partial"
     warnings: list[str] = field(default_factory=list)
+    context: str = ""  # ortak metin ("1. - 3. soruları ... cevaplayınız"); karşılaştırmaya dahil değil
 
     @property
     def key(self) -> str:

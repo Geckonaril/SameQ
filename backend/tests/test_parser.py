@@ -82,6 +82,68 @@ def test_non_sequential_numbers_warn():
 
 
 def test_trailing_text_after_options_is_reported():
-    lines = question_lines("1.", "Bir?", OPTS) + [(0, "6-10. soruları aşağıdaki metne göre cevaplayınız.")]
+    lines = question_lines("1.", "Bir?", OPTS) + [(0, "Bu metin hiçbir soruya ait olmayan serbest bir açıklamadır.")]
     result = parse(make_pdf([lines]))
     assert any("bağlanamadı" in i.message for i in result.issues)
+
+
+def test_shared_passage_becomes_context_not_question():
+    lines = question_lines("1.", "Bir?", OPTS) + [
+        (0, "2. - 3. soruları aşağıdaki metne göre cevaplayınız."),
+        (0, "Ortak okuma parçası burada yer alıyor ve iki soru için kullanılıyor."),
+    ]
+    lines += question_lines("2.", "Parçaya göre hangisi doğrudur?", OPTS) + question_lines("3.", "Parçaya göre hangisi yanlıştır?", OPTS)
+    result = parse(make_pdf([lines]))
+    assert [q.number for q in result.questions] == [1, 2, 3]
+    assert "Ortak okuma parçası" in result.questions[1].context
+    assert "Ortak okuma parçası" in result.questions[2].context
+    assert result.questions[0].context == ""
+    assert "Ortak okuma" not in result.questions[0].stem
+
+
+def test_instructions_and_headings_are_not_questions():
+    lines = [
+        (0, "TÜRKÇE TESTİ"),
+        (0, "1. Bu testte 40 soru vardır."),
+        (0, "2. Cevaplarınızı, cevap kâğıdının Türkçe Testi için ayrılan kısmına işaretleyiniz."),
+    ]
+    lines += question_lines("1.", "İlk gerçek soru?", OPTS) + question_lines("2.", "İkinci soru?", OPTS)
+    lines += [(0, "SOSYAL BİLİMLER TESTİ"), (0, "1. Bu testte 20 soru vardır.")]
+    lines += question_lines("1.", "Sosyal ilk soru?", OPTS)
+    result = parse(make_pdf([lines]))
+    assert [(q.number, q.stem) for q in result.questions] == [(1, "İlk gerçek soru?"), (2, "İkinci soru?"), (1, "Sosyal ilk soru?")]
+
+
+def test_options_in_a_grid_with_separate_label_spans():
+    lines = [(0, "1. Hangisi doğrudur?"), (20, "A) I        B) II        C) III        D) IV        E) V")]
+    lines += question_lines("2.", "Sonraki?", OPTS)
+    q = parse(make_pdf([lines])).questions[0]
+    assert [(o.label, o.text) for o in q.options] == [("A", "I"), ("B", "II"), ("C", "III"), ("D", "IV"), ("E", "V")]
+
+
+def test_answer_key_page_is_ignored():
+    lines = question_lines("1.", "Soru?", OPTS)
+    key = [(0, f"{n}. {'ABCDE'[n % 5]}") for n in range(1, 16)]
+    result = parse(make_pdf([lines, key]))
+    assert len(result.questions) == 1
+    assert any("Cevap anahtarı" in i.message for i in result.issues)
+
+
+def test_two_column_pages_are_read_column_by_column():
+    from tests.pdf_factory import make_two_column_pdf
+
+    def q(n, topic):
+        return question_lines(f"{n}.", f"{topic} ile ilgili olarak aşağıdakilerden hangisi doğrudur?", [f"{topic} seçenek {i}" for i in range(1, 6)])
+
+    page1 = (q(1, "Fotosentez") + q(2, "Osmanlı tarihi"), q(3, "Karenin alanı") + q(4, "Ünlü düşmesi"))
+    page2 = (q(5, "Atasözleri"), q(6, "Paragraf"))
+    pdf = make_two_column_pdf([page1, page2], header="2025-TYT/TÜR", footer="Diğer sayfaya geçiniz.", side_note="Bu soruların telif hakları ÖSYM'ye aittir.")
+    result = parse(pdf)
+    assert all(p.two_column for p in result.document.pages)
+    assert [q.number for q in result.questions] == [1, 2, 3, 4, 5, 6]
+    q3 = result.questions[2]
+    assert q3.stem.startswith("Karenin alanı") and q3.options[0].text == "Karenin alanı seçenek 1"
+    assert q3.options[4].text == "Karenin alanı seçenek 5"
+    everything = " ".join(q.stem + " " + " ".join(o.text for o in q.options) for q in result.questions)
+    assert "2025-TYT" not in everything and "telif" not in everything and "Diğer sayfaya" not in everything
+    assert not [i for i in result.issues if i.severity == "warning"]
