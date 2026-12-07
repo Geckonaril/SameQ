@@ -35,7 +35,7 @@ a = Analysis(
     hiddenimports=hiddenimports,
     excludes=["pytest", "evaluation", "tests", "uvloop", "watchfiles", "httptools", "websockets",
               "pymupdf4llm", "pymupdf_layout", "matplotlib", "PIL", "tkinter.test",
-              "pandas", "lxml", "yaml", "mypy", "IPython"],
+              "pandas", "numpy", "lxml", "yaml", "mypy", "IPython"],
     noarchive=False,
 )
 pyz = PYZ(a.pure)

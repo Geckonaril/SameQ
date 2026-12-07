@@ -73,14 +73,25 @@ def run_analysis(files: list[InputFile], progress: ProgressFn | None = None) -> 
         qa, qb = prepared[fa], prepared[fb]
         pair_matches = 0
         if qa and qb:
-            sims = process.cdist(
-                [q.stem_norm for q in qa],
-                [q.stem_norm for q in qb],
-                scorer=Levenshtein.normalized_similarity,
-                score_cutoff=PREFILTER_THRESHOLD,
-                workers=1,
-            )
-            for i, j in zip(*sims.nonzero()):
+            # Ön eleme: yalnızca soru kökleri yeterince benzeyen çiftler ayrıntılı puanlanır.
+            # (process.cdist numpy gerektirir; numpy'nin güncel Mac paketleri eski macOS'ta
+            # çalışmadığı için satır satır process.extract kullanılır.)
+            choices = [q.stem_norm for q in qb]
+            candidates = [
+                (i, j)
+                for i, q in enumerate(qa)
+                for j in sorted(
+                    idx
+                    for _, _, idx in process.extract(
+                        q.stem_norm,
+                        choices,
+                        scorer=Levenshtein.normalized_similarity,
+                        score_cutoff=PREFILTER_THRESHOLD,
+                        limit=None,
+                    )
+                )
+            ]
+            for i, j in candidates:
                 ms = score_pair(qa[i], qb[j])
                 if ms.total >= REPORT_THRESHOLD:
                     matches.append(
