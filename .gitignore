@@ -18,3 +18,7 @@ Thumbs.db
 # Gerçek sınav PDF'leri depoya eklenmez (depo herkese açık)
 *.pdf
 samples/
+
+# PyInstaller çıktıları
+backend/build/
+backend/dist/

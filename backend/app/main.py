@@ -6,6 +6,8 @@ Geliştirmede ön yüz Vite ile ayrı çalışır (`/api` istekleri buraya yönl
 
 from __future__ import annotations
 
+import os
+import sys
 from pathlib import Path
 
 from fastapi import FastAPI
@@ -14,7 +16,24 @@ from fastapi.staticfiles import StaticFiles
 
 from app.api.routes import router
 
-FRONTEND_DIST = Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+def _frontend_dist() -> Path:
+    """Derlenmiş arayüzün yeri.
+
+    Öncelik: SAMEQ_FRONTEND_DIST ortam değişkeni, paketlenmiş (PyInstaller) uygulamada
+    paketin içindeki `frontend_dist`, geliştirmede `frontend/dist`.
+    """
+    env = os.environ.get("SAMEQ_FRONTEND_DIST")
+    if env:
+        return Path(env)
+    bundle = getattr(sys, "_MEIPASS", None)
+    if bundle:
+        return Path(bundle) / "frontend_dist"
+    return Path(__file__).resolve().parents[2] / "frontend" / "dist"
+
+
+FRONTEND_DIST = _frontend_dist()
 
 
 def create_app() -> FastAPI:
