@@ -1,0 +1,52 @@
+@import "tailwindcss";
+
+/* SameQ tasarım belirteçleri: nötr zemin, tek vurgu rengi, ölçülü durum renkleri */
+@theme {
+  --font-sans: "Segoe UI", system-ui, -apple-system, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: "Cascadia Mono", "SFMono-Regular", Consolas, monospace;
+
+  --color-ink: #16191d;
+  --color-ink-2: #4a5159;
+  --color-ink-3: #6f7780;
+  --color-line: #dfe2e6;
+  --color-line-strong: #c5cad0;
+  --color-canvas: #f6f7f8;
+  --color-surface: #ffffff;
+
+  --color-accent: #0f4c5c;
+  --color-accent-hover: #0b3a46;
+  --color-accent-soft: #e6eff1;
+
+  --color-exact: #0f4c5c;
+  --color-strong: #2f6f4f;
+  --color-possible: #8a5a00;
+  --color-danger: #a1302a;
+  --color-danger-soft: #fbeceb;
+  --color-warn-soft: #fbf3e2;
+
+  --color-diff: #fde7b0;
+}
+
+html {
+  background: var(--color-canvas);
+  color: var(--color-ink);
+  -webkit-font-smoothing: antialiased;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+}
+
+mark.diff {
+  background: var(--color-diff);
+  color: inherit;
+  border-radius: 2px;
+  padding: 0 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  * {
+    transition: none !important;
+  }
+}
