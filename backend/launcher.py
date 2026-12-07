@@ -35,7 +35,10 @@ FONT = "Helvetica Neue" if IS_MAC else "Segoe UI"
 
 
 def _log_dir() -> Path:
-    if IS_MAC:
+    override = os.environ.get("SAMEQ_LOG_DIR")
+    if override:
+        path = Path(override)
+    elif IS_MAC:
         path = Path.home() / "Library" / "Logs" / "SameQ"
     else:
         base = os.environ.get("LOCALAPPDATA") or os.path.join(Path.home(), ".local", "share")
