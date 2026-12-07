@@ -1,6 +1,6 @@
 """SameQ masaüstü başlatıcısı.
 
-Paketlenmiş `SameQ.exe` bu dosyayla başlar:
+Paketlenmiş `SameQ.exe` (Windows) ve `SameQ.app` (macOS) bu dosyayla başlar:
 1. Yerel sunucuyu yalnızca bu bilgisayardan erişilebilir adreste (127.0.0.1) başlatır.
 2. Varsayılan tarayıcıda arayüzü açar.
 3. Küçük bir "SameQ çalışıyor" penceresi gösterir; pencere kapanınca sunucu da kapanır.
@@ -30,11 +30,16 @@ from pathlib import Path
 HOST = "127.0.0.1"
 PREFERRED_PORT = 8765
 APP_TITLE = "SameQ"
+IS_MAC = sys.platform == "darwin"
+FONT = "Helvetica Neue" if IS_MAC else "Segoe UI"
 
 
 def _log_dir() -> Path:
-    base = os.environ.get("LOCALAPPDATA") or os.path.join(Path.home(), ".local", "share")
-    path = Path(base) / "SameQ"
+    if IS_MAC:
+        path = Path.home() / "Library" / "Logs" / "SameQ"
+    else:
+        base = os.environ.get("LOCALAPPDATA") or os.path.join(Path.home(), ".local", "share")
+        path = Path(base) / "SameQ"
     path.mkdir(parents=True, exist_ok=True)
     return path
 
@@ -106,8 +111,13 @@ def _selftest(port: int) -> int:
     with urllib.request.urlopen(f"http://{HOST}:{port}/", timeout=5) as r:
         page = r.read().decode("utf-8", "replace")
     ui = "<div id=\"root\">" in page
-    print(f"health={'ok' if ok else 'FAIL'} ui={'ok' if ui else 'YOK'}")
-    return 0 if ok and ui else 1
+    from app.extraction import ocr
+
+    # Paketlenmiş uygulamada OCR çalışmalı (dil verisi pakette olmalı).
+    ocr_works = ocr.self_check()
+    ocr_ok = ocr_works or not getattr(sys, "frozen", False)
+    print(f"health={'ok' if ok else 'FAIL'} ui={'ok' if ui else 'YOK'} ocr={'ok' if ocr_works else 'YOK'}")
+    return 0 if ok and ui and ocr_ok else 1
 
 
 def _show_window(url: str, on_close) -> None:
@@ -127,15 +137,15 @@ def _show_window(url: str, on_close) -> None:
     root.resizable(False, False)
     root.configure(padx=20, pady=16)
 
-    tk.Label(root, text="SameQ çalışıyor", font=("Segoe UI", 12, "bold")).pack(anchor="w")
+    tk.Label(root, text="SameQ çalışıyor", font=(FONT, 13 if IS_MAC else 12, "bold")).pack(anchor="w")
     tk.Label(
         root,
         text="Uygulama tarayıcınızda açıldı. Kullanırken bu pencereyi açık tutun;\n"
         "işiniz bitince \"Kapat\" düğmesine basın.",
         justify="left",
-        font=("Segoe UI", 9),
+        font=(FONT, 12 if IS_MAC else 9),
     ).pack(anchor="w", pady=(6, 4))
-    tk.Label(root, text=url, fg="#0f4c5c", font=("Segoe UI", 9)).pack(anchor="w", pady=(0, 12))
+    tk.Label(root, text=url, fg="#0f4c5c", font=(FONT, 12 if IS_MAC else 9)).pack(anchor="w", pady=(0, 12))
 
     buttons = tk.Frame(root)
     buttons.pack(anchor="e")
@@ -147,6 +157,12 @@ def _show_window(url: str, on_close) -> None:
     tk.Button(buttons, text="Tarayıcıda aç", width=14, command=lambda: webbrowser.open(url)).pack(side="left", padx=(0, 8))
     tk.Button(buttons, text="Kapat", width=10, command=close).pack(side="left")
     root.protocol("WM_DELETE_WINDOW", close)
+    if IS_MAC:
+        # Cmd+Q ve Dock menüsündeki "Çık" da sunucuyu düzgün kapatsın.
+        root.createcommand("::tk::mac::Quit", close)
+        root.lift()
+        root.attributes("-topmost", True)
+        root.after(500, lambda: root.attributes("-topmost", False))
     root.mainloop()
 
 

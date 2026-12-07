@@ -18,7 +18,7 @@ from app.similarity.scorer import REPORT_THRESHOLD, MatchScore, level_for, prepa
 # Ön eleme: kök metinleri bu kadar uzak olan çiftler ayrıntılı skorlanmaz.
 PREFILTER_THRESHOLD = 0.5
 
-ProgressFn = Callable[[str, float], None]
+ProgressFn = Callable[..., None]  # (aşama, oran[, ayrıntı])
 
 
 @dataclass
@@ -49,12 +49,17 @@ class AnalysisResult:
 
 
 def run_analysis(files: list[InputFile], progress: ProgressFn | None = None) -> AnalysisResult:
-    report = progress or (lambda stage, frac: None)
+    report = progress or (lambda stage, frac, detail="": None)
 
     parsed: list[ParsedDocument] = []
     for i, f in enumerate(files):
         report("extracting", i / len(files))
-        doc = extract_document(f.file_id, f.file_name, f.data)
+
+        def on_page(page: int, total: int, is_ocr: bool, i: int = i, name: str = f.file_name) -> None:
+            detail = f"{name}: taranmış sayfa {page}/{total} OCR ile okunuyor" if is_ocr else ""
+            report("ocr" if is_ocr else "extracting", (i + page / max(total, 1)) / len(files), detail)
+
+        doc = extract_document(f.file_id, f.file_name, f.data, on_page=on_page)
         report("parsing", i / len(files))
         parsed.append(parse_document(doc))
 

@@ -11,6 +11,7 @@ class FileInfo(BaseModel):
     pages: int
     size: int
     question_count: int | None = None
+    ocr_pages: int = 0
 
 
 class OptionOut(BaseModel):
@@ -94,6 +95,7 @@ class AnalysisOut(BaseModel):
     status: str
     stage: str
     stage_label: str
+    stage_detail: str = ""
     progress: float
     error: str | None
     files: list[FileInfo]

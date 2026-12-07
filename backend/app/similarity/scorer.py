@@ -20,6 +20,7 @@ benzerliği `STEM_GATE` altındaysa şıklar skoru yukarı çekemez (A) I … E)
 
 from __future__ import annotations
 
+import re
 import itertools
 from collections import Counter
 from dataclasses import dataclass, field
@@ -150,7 +151,7 @@ def score_pair(a: PreparedQuestion, b: PreparedQuestion) -> MatchScore:
     else:
         total = STEM_WEIGHT * stem + OPTION_WEIGHT * options_score
 
-    numeric_mismatch = Counter(a.numbers) != Counter(b.numbers)
+    numeric_mismatch = _numbers_differ(a, b)
     if numeric_mismatch:
         notes.append("Sayısal değerler farklı.")
         total = min(total, NUMERIC_MISMATCH_CAP)
@@ -166,6 +167,20 @@ def score_pair(a: PreparedQuestion, b: PreparedQuestion) -> MatchScore:
         numeric_mismatch=numeric_mismatch,
         notes=notes,
     )
+
+
+# OCR, "I", "II", "III" gibi Roma rakamlarını ve "l" harfini sıkça "1", "11", "111"
+# olarak okur. OCR'lı bir soruda yalnızca bu tür belirsiz sayılardaki fark,
+# sayısal fark sayılmaz; diğer tüm sayılar yine birebir karşılaştırılır.
+_OCR_AMBIGUOUS_NUMBER = re.compile(r"^1{1,3}$")
+
+
+def _numbers_differ(a: PreparedQuestion, b: PreparedQuestion) -> bool:
+    na, nb = Counter(a.numbers), Counter(b.numbers)
+    if a.question.ocr or b.question.ocr:
+        na = Counter({k: v for k, v in na.items() if not _OCR_AMBIGUOUS_NUMBER.match(k)})
+        nb = Counter({k: v for k, v in nb.items() if not _OCR_AMBIGUOUS_NUMBER.match(k)})
+    return na != nb
 
 
 def level_for(score: float) -> str:

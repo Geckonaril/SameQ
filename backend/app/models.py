@@ -29,6 +29,8 @@ class PageInfo:
     has_text: bool
     two_column: bool = False
     image_boxes: list[tuple[float, float, float, float]] = field(default_factory=list)
+    ocr: bool = False  # metin OCR ile okundu
+    scanned: bool = False  # seçilebilir metni yok, yalnızca görsel (taranmış sayfa)
 
 
 @dataclass
@@ -59,6 +61,7 @@ class Question:
     options_status: str = "none"  # "parsed" | "none" | "partial"
     warnings: list[str] = field(default_factory=list)
     context: str = ""  # ortak metin ("1. - 3. soruları ... cevaplayınız"); karşılaştırmaya dahil değil
+    ocr: bool = False  # soru taranmış sayfadan OCR ile okundu
 
     @property
     def key(self) -> str:

@@ -63,6 +63,7 @@ export interface FileInfo {
   pages: number;
   size: number;
   question_count: number | null;
+  ocr_pages?: number;
 }
 
 export interface AnalysisResult {
@@ -78,6 +79,7 @@ export interface Analysis {
   status: "queued" | "running" | "done" | "failed";
   stage: string;
   stage_label: string;
+  stage_detail?: string;
   progress: number;
   error: string | null;
   files: FileInfo[];

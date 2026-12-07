@@ -56,6 +56,21 @@ class _Builder:
     y_start: float = 0.0
 
 
+_GUIDE_WORDS = ("AÇIKLAMA", "DİKKAT", "DIKKAT", "KURALLAR", "UYARI", "ADAYIN DİKKATİNE")
+
+
+def _is_guide_heading(text: str) -> bool:
+    """Kitapçık açıklama/kural bölümü başlığı (ör. "AÇIKLAMA", "SINAVDA UYULACAK KURALLAR").
+
+    Bu başlıktan sonraki numaralı maddeler, bir test başlığı gelene kadar soru sayılmaz.
+    """
+    t = text.strip().rstrip("!:.")
+    letters = [c for c in t if c.isalpha()]
+    if not letters or len(t) > 60 or not all(c.isupper() for c in letters) or "TEST" in t:
+        return False
+    return any(w in t for w in _GUIDE_WORDS)
+
+
 def _is_heading(text: str) -> bool:
     """Bölüm başlığı: kısa, tamamı büyük harf satır (ör. "SOSYAL BİLİMLER TESTİ")."""
     t = text.strip()
@@ -163,12 +178,29 @@ def _context_for(contexts: list[tuple[int, int, str, int]], builder_index: int, 
 def parse_document(doc: ExtractedDocument) -> ParsedDocument:
     issues: list[ParseIssue] = []
     for info in doc.pages:
-        if not info.has_text:
+        if not info.has_text and info.scanned:
             issues.append(
                 ParseIssue(
                     page=info.number,
-                    message="Bu sayfada seçilebilir metin bulunamadı (taranmış olabilir). "
-                    "OCR ilk sürümde desteklenmediği için sayfa analize dahil edilmedi.",
+                    message="Bu sayfa taranmış görünüyor ancak OCR ile de okunamadı; "
+                    "sayfa analize dahil edilmedi.",
+                )
+            )
+        elif not info.has_text:
+            issues.append(
+                ParseIssue(
+                    page=info.number,
+                    message="Bu sayfada okunabilir yatay metin bulunamadı; sayfa analize dahil edilmedi.",
+                    severity="info",
+                )
+            )
+        elif info.ocr:
+            issues.append(
+                ParseIssue(
+                    page=info.number,
+                    severity="info",
+                    message="Bu sayfa taranmış görünüyor; metin OCR ile okundu. "
+                    "Okuma hataları benzerlik skorunu düşürebilir.",
                 )
             )
 
@@ -178,7 +210,7 @@ def parse_document(doc: ExtractedDocument) -> ParsedDocument:
     current: _Builder | None = None
     preamble: list[Line] = []
     expected_number: int | None = None
-    mode = "question"  # "question" | "instruction" | "context"
+    mode = "question"  # "question" | "instruction" | "context" | "guide"
     context_lines: list[str] = []
     context_range: tuple[int, int] | None = None
     contexts: list[tuple[int, int, str, int]] = []  # (başlangıç, bitiş, metin, builder indeksi)
@@ -193,6 +225,14 @@ def parse_document(doc: ExtractedDocument) -> ParsedDocument:
     for line in lines:
         text = line.text.strip()
 
+        if _is_guide_heading(text):
+            if current is not None:
+                current.closed = True
+            close_context()
+            mode = "guide"
+            issues.append(ParseIssue(page=line.page, message=f"Kitapçık açıklamaları soru olarak sayılmadı: {text}", severity="info"))
+            continue
+
         if _is_heading(text):
             # Yeni test bölümü: numaralandırma yeniden başlayabilir
             if current is not None:
@@ -201,6 +241,9 @@ def parse_document(doc: ExtractedDocument) -> ParsedDocument:
             expected_number = None
             mode = "question"
             issues.append(ParseIssue(page=line.page, message=f"Bölüm başlığı: {text}", severity="info"))
+            continue
+
+        if mode == "guide":
             continue
 
         cm = _CONTEXT_RE.match(text)
@@ -308,10 +351,11 @@ def parse_document(doc: ExtractedDocument) -> ParsedDocument:
                 )
             )
             warnings.append("Şıklardan sonra soruya bağlanamayan metin var.")
-        for info in doc.pages:
-            if b.page_start <= info.number <= b.page_end and info.image_boxes:
-                warnings.append("Soruyla aynı sayfada görsel var; görseller karşılaştırılmaz.")
-                break
+        span_pages = [info for info in doc.pages if b.page_start <= info.number <= b.page_end]
+        if any(info.ocr for info in span_pages):
+            warnings.append("Soru taranmış sayfadan OCR ile okundu; okuma hataları olabilir.")
+        elif any(info.image_boxes for info in span_pages):
+            warnings.append("Soruyla aynı sayfada görsel var; görseller karşılaştırılmaz.")
         if b.number in seen_numbers:
             warnings.append(f"Soru numarası {b.number} belgede birden fazla kez geçiyor.")
         seen_numbers[b.number] = seen_numbers.get(b.number, 0) + 1
@@ -326,6 +370,7 @@ def parse_document(doc: ExtractedDocument) -> ParsedDocument:
                 options_status=status,
                 warnings=warnings,
                 context=_context_for(contexts, builders.index(b), b.number),
+                ocr=any(info.ocr for info in span_pages),
             )
         )
 

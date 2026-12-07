@@ -2,7 +2,8 @@
 
 ## Sınırlamalar (ilk sürüm)
 
-- **OCR yok:** Taranmış PDF sayfaları metin içermez; bu sayfalar uyarıyla analiz dışında kalır. OCR eklemek için `extraction/extractor.py` tek giriş noktasıdır.
+- **OCR doğruluğu:** Seçilebilir metni olmayan (taranmış) sayfalar Tesseract ile Türkçe OCR'dan geçirilir (`extraction/ocr.py`). OCR okuma hataları skoru düşürür: bir kitapçığın 200 dpi taranmış kopyasıyla yapılan denemede 30 sorunun 27'si aslıyla eşleşti, yanlış eşleşme olmadı. Tablo ve grafik içeren sorular OCR ile iyi okunmaz. "I, II, III" gibi Roma rakamları OCR'da "1, 11, 111" okunabildiği için OCR'lı sorularda yalnızca bu sayılardaki fark sayısal fark sayılmaz.
+- **OCR süresi:** Taranmış sayfa başına birkaç saniye sürer; 100 sayfalık taranmış bir dosya birkaç dakika alabilir.
 - **Matematik formülleri:** Kesir, kök ve üs gibi formüller PDF'te çoğunlukla çizim olarak durur ve metin olarak okunamaz. Böyle sorularda şıklar okunamazsa yalnızca soru kökü karşılaştırılır ve uyarı gösterilir.
 - **Sütun düzeni:** Tek ve iki sütunlu sayfalar desteklenir; üç veya daha fazla sütunlu düzenler desteklenmez.
 - **Görseller karşılaştırılmaz:** Soruyla aynı sayfada görsel varsa yalnızca uyarı üretilir.
@@ -15,5 +16,5 @@
 
 1. Gerçek sınav PDF'leriyle (depoya eklenmeden) etiketli değerlendirme ve eşik kalibrasyonu.
 2. Sonuçların tekrar grubuna göre gruplanmış görünümü.
-3. İsteğe bağlı OCR (Tesseract) ve düşük güven uyarıları.
+3. OCR için sayfa bazında güven skoru ve düşük güven uyarıları.
 4. Excel/PDF rapor dışa aktarma.

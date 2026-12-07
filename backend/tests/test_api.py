@@ -87,3 +87,25 @@ def test_path_like_file_names_are_sanitized():
     )
     assert r.status_code == 202
     assert [f["name"] for f in r.json()["files"]] == ["passwd.pdf", "b.pdf"]
+
+
+def test_scanned_file_is_read_with_ocr_via_api():
+    from app.extraction import ocr
+    from tests.pdf_factory import make_scanned_pdf
+
+    if not ocr.ocr_available():
+        pytest.skip("OCR dil verisi yok")
+    a = _exam(["Kenar uzunluğu 6 cm olan karenin alanı kaçtır?"])
+    files = [("files", ("asil.pdf", a, "application/pdf")), ("files", ("tarama.pdf", make_scanned_pdf(a), "application/pdf"))]
+    r = client.post("/api/analyses", files=files)
+    assert r.status_code == 202
+    body = None
+    for _ in range(300):
+        body = client.get(f"/api/analyses/{r.json()['id']}").json()
+        assert "stage_detail" in body
+        if body["status"] in ("done", "failed"):
+            break
+        time.sleep(0.05)
+    assert body["status"] == "done"
+    assert [f["ocr_pages"] for f in body["files"]] == [0, 1]
+    assert len(body["result"]["matches"]) == 1
