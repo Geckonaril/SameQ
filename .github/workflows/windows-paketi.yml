@@ -17,7 +17,15 @@ jobs:
       run:
         shell: pwsh
     steps:
-      - uses: actions/checkout@v4
+      # Depo SHA-256 nesne biçimini kullanıyor; actions/checkout bunu desteklemediği
+      # için kod doğrudan git ile alınıyor.
+      - name: Kodu al
+        run: |
+          git init --quiet --object-format=sha256 .
+          git remote add origin "https://github.com/${{ github.repository }}"
+          git fetch --quiet --depth 1 origin "${{ github.sha }}"
+          git checkout --quiet FETCH_HEAD
+          git log -1 --oneline
 
       - uses: actions/setup-python@v5
         with:
